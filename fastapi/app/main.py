@@ -664,7 +664,8 @@ async def searchForKernelsets(
     spkQualities: Annotated[SpkQualitiesParam, Depends()],
     commonParams: Annotated[CommonParams, Depends()],
     overwrite: Annotated[OverwriteParam, Depends()],
-    getIntervals: Annotated[GetIntervalsParam, Depends()]):
+    getIntervals: Annotated[GetIntervalsParam, Depends()],
+    priorityPck: Annotated[PriorityPckParam, Depends()]):
     try:
         logger.debug("Calling searchForKernelsets ....")
         result, kernels = pyspiceql.searchForKernelsets(
@@ -674,12 +675,14 @@ async def searchForKernelsets(
             stopTime.value,
             ckQualities.value,
             spkQualities.value,
-            False,
-            commonParams.fullKernelPath,
-            commonParams.limitCk,
-            commonParams.limitSpk,
-            overwrite.value,
-            getIntervals.value)
+            overwrite=overwrite.value,
+            getIntervals=getIntervals.value,
+            options={
+                "useWeb": False,
+                "fullKernelPath": commonParams.fullKernelPath,
+                "limitCk": commonParams.limitCk,
+                "limitSpk": commonParams.limitSpk,
+                "priorityPck": priorityPck.value})
         body = ResultModel(result=result, kernels=kernels)
         return ResponseModel(statusCode=200, body=body)
     except Exception as e:
