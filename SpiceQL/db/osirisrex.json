@@ -33,9 +33,7 @@
                          "pck[0-9]{5}.tpc$"]
         },
         "sclk" : {
-            "kernels" : ["orx_sclkscet_[0-9]{5}.tsc$",
-                         "ORX_SCLKSCET.[0-9]{5}.tsc$",
-                         "SCLK.tsc$"]
+            "kernels" : ["orx_sclkscet_[0-9]{5}.tsc$"]
         },
         "spk" : {
             "reconstructed" : {

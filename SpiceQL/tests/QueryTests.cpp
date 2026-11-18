@@ -422,7 +422,9 @@ TEST_F(IsisDataDirectory, FunctionalTestOsirisRexConf) {
     tempDir / "osirisrex" / "kernels" / "ik" / "orx_otes_v00.ti",
     tempDir / "osirisrex" / "kernels" / "ik" / "orx_ovirs_v00.ti",
     tempDir / "osirisrex" / "kernels" / "ik" / "orx_rexis_v00.ti",
-    tempDir / "osirisrex" / "kernels" / "ik" / "orx_rexis_v01.ti"
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_rexis_v01.ti",
+    tempDir / "osirisrex" / "kernels" / "sclk" / "ORX_SCLKSCET.00001.tsc",
+    tempDir / "osirisrex" / "kernels" / "sclk" / "SCLK.tsc"
   };
 
   compareKernelSets("osirisrex", unsupportedOrexKernels);
