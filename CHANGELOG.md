@@ -34,6 +34,9 @@ release.
 -->
 ### Unreleased
 
+### Fixed
+- `frameTrace` no longer fails on NAIF switch frames (frame class 6, e.g. `JUICE_SPACECRAFT`): a switch frame links directly to J2000, and CSPICE resolves its base frame when the rotation is computed.
+
 ## 1.9.0 - 2026-11-05
 
 ### Added
