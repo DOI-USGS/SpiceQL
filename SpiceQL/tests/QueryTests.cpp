@@ -433,20 +433,48 @@ TEST_F(IsisDataDirectory, FunctionalTestOsirisRexConf) {
   nlohmann::json res = listMissionKernels(tempDir, conf);
   SPDLOG_DEBUG("Kernel Results: {}", res.dump(4));
 
-  vector<string> kernelToCheck =  SpiceQL::getKernelsAsVector(res.at("osirisrex").at("spk").at("reconstructed").at("kernels"));
+  fs::path kDir = tempDir / "osirisrex" / "kernels";
+
+  // SPK
+  vector<string> kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("spk").at("reconstructed").at("kernels"));
   vector<string> expected = {
-    tempDir / "osirisrex" / "kernels" / "spk" / "orx_200305_200421_200410_od239_v1.bsp",
-    tempDir / "osirisrex" / "kernels" / "spk" / "orx_230809_231001_230930_od383a_v1.bsp"
+    kDir / "spk" / "orx_200305_200421_200410_od239_v1.bsp",
+    kDir / "spk" / "orx_230809_231001_230930_od383a_v1.bsp"
   };
+  compareKernelVector(kernelToCheck, expected);
 
-  SPDLOG_DEBUG("Checking OREX SPKs");
-  for (auto &e : expected) {
-    auto it = find(kernelToCheck.begin(), kernelToCheck.end(), e);
-    if (it == kernelToCheck.end()) {
-      throw runtime_error(e+" was not found in the kernel results");
-    }
-  }
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("spk").at("predicted").at("kernels"));
+  expected = { kDir / "spk" / "src_230924_230924_230930_od383a_v1.bsp" };
+  compareKernelVector(kernelToCheck, expected);
+  
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("spk").at("noquality").at("kernels"));
+  expected = { kDir / "spk" / "orx_struct_v03.bsp" };
+  compareKernelVector(kernelToCheck, expected);
 
+  // CK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("ck").at("reconstructed").at("kernels"));
+  expected = { 
+    kDir / "ck" / "orx_sc_rel_200622_200628_v03.bc",
+    kDir / "ck" / "orx_ola_181208_scil2id01002_v02.bc", 
+    kDir / "ck" / "orx_sa_rel_160909_160911_v01.bc",
+    kDir / "ck" / "orx_struct_mapcam_v01.bc"
+  };
+  compareKernelVector(kernelToCheck, expected);
+
+  // IK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("ik").at("kernels"));
+  expected = { 
+    kDir / "ik" / "orx_struct_v00.ti"
+  };
+  compareKernelVector(kernelToCheck, expected);
+
+  // SCLK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("sclk").at("kernels"));
+  expected = { 
+    kDir / "sclk" / "orx_sclkscet_00065.tsc",
+    kDir / "sclk" / "orx_sclkscet_00037.tsc"
+  };
+  compareKernelVector(kernelToCheck, expected);
 }
 
 
