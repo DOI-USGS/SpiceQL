@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <fstream>
 
 #include <gtest/gtest.h>
 #include <fmt/format.h>
@@ -459,4 +460,51 @@ TEST_F(LroKernelSet, FormatKernelsWithRealFiles) {
   EXPECT_EQ(result["lsk"][0], lskPath);
   EXPECT_EQ(result["fk"][0], fkPath);
   EXPECT_EQ(result["ik"][0], ikPath1);
+}
+
+
+TEST_F(TempTestingFiles, UnitTestFrameTraceSwitchFrame) {
+  // An instrument frame (TK) mounted on a switch frame, whose base frame is
+  // a TK frame relative to J2000.
+  fs::path fkPath = tempDir / "switch_frame_test.tf";
+  std::ofstream fk(fkPath);
+  fk << "KPL/FK\n\n\\begindata\n\n"
+     << "FRAME_TEST_BASE           = -999001\n"
+     << "FRAME_-999001_NAME        = 'TEST_BASE'\n"
+     << "FRAME_-999001_CLASS       = 4\n"
+     << "FRAME_-999001_CLASS_ID    = -999001\n"
+     << "FRAME_-999001_CENTER      = -999\n"
+     << "TKFRAME_-999001_RELATIVE  = 'J2000'\n"
+     << "TKFRAME_-999001_SPEC      = 'ANGLES'\n"
+     << "TKFRAME_-999001_UNITS     = 'DEGREES'\n"
+     << "TKFRAME_-999001_AXES      = ( 3, 2, 1 )\n"
+     << "TKFRAME_-999001_ANGLES    = ( 10.0, 20.0, 30.0 )\n\n"
+     << "FRAME_TEST_SWITCH         = -999000\n"
+     << "FRAME_-999000_NAME        = 'TEST_SWITCH'\n"
+     << "FRAME_-999000_CLASS       = 6\n"
+     << "FRAME_-999000_CLASS_ID    = -999000\n"
+     << "FRAME_-999000_CENTER      = -999\n"
+     << "FRAME_-999000_ALIGNED_WITH = ( 'TEST_BASE' )\n\n"
+     << "FRAME_TEST_INST           = -999100\n"
+     << "FRAME_-999100_NAME        = 'TEST_INST'\n"
+     << "FRAME_-999100_CLASS       = 4\n"
+     << "FRAME_-999100_CLASS_ID    = -999100\n"
+     << "FRAME_-999100_CENTER      = -999\n"
+     << "TKFRAME_-999100_RELATIVE  = 'TEST_SWITCH'\n"
+     << "TKFRAME_-999100_SPEC      = 'ANGLES'\n"
+     << "TKFRAME_-999100_UNITS     = 'DEGREES'\n"
+     << "TKFRAME_-999100_AXES      = ( 3, 2, 1 )\n"
+     << "TKFRAME_-999100_ANGLES    = ( 1.0, 2.0, 3.0 )\n\n"
+     << "\\begintext\n";
+  fk.close();
+
+  Kernel k(fkPath);
+
+  // The switch frame links directly to J2000; CSPICE resolves its base
+  // frame when the rotation is computed.
+  auto [trace, kernels] = frameTrace(0, -999100, "", {}, {}, false, false);
+  std::vector<int> expectedTimeDependent = {-999000, 1};
+  std::vector<int> expectedConstant = {-999100, -999000};
+  EXPECT_EQ(trace[0], expectedTimeDependent);
+  EXPECT_EQ(trace[1], expectedConstant);
 }

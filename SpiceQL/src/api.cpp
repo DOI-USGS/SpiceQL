@@ -1199,8 +1199,11 @@ namespace SpiceQL {
             double matrix[3][3];
 
             // To get the next link in the frame chain, use the frame type
-            // 1 = INTERNAL, 2 = PCK
-            if (type == 1 ||  type == 2) {
+            // 1 = INTERNAL, 2 = PCK, 6 = SWITCH
+            // A switch frame links directly to J2000: its base frame depends on
+            // the time and on which kernels cover it, and CSPICE resolves that
+            // when the rotation is computed.
+            if (type == 1 ||  type == 2 || type == 6) {
             nextFrame = J2000Code;
             }
             // 3 = CK
