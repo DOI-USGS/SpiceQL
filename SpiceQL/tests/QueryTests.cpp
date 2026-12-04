@@ -412,6 +412,116 @@ TEST_F(IsisDataDirectory, FunctionalTestMroConf) {
   }
 }
 
+TEST_F(IsisDataDirectory, FunctionalTestOsirisRexConf) {
+
+  set<string> unsupportedOrexKernels = {
+    tempDir / "osirisrex" / "kernels" / "iak" / "orex_ocams_addendum_v07_draft.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_lidar_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_ola_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_ola_v01.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_otes_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_ovirs_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_rexis_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_rexis_v01.ti",
+    tempDir / "osirisrex" / "kernels" / "sclk" / "ORX_SCLKSCET.00001.tsc",
+    tempDir / "osirisrex" / "kernels" / "sclk" / "SCLK.tsc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_161017_scil2id00001.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_161018_scil2id00002.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_161020_scil2id00003.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_181204_scil2id01000_v02.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_181204_scil2id01001_v02.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_ola_181208_scil2id01002_v02.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_sa_rel_160909_160911_v01.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_sa_rel_160912_160918_v01.bc",
+    tempDir / "osirisrex" / "kernels" / "ck" / "orx_sa_rel_160919_160925_v01.bc",
+    tempDir / "osirisrex" / "kernels" / "fk" / "orx_shape_v01.tf",
+    tempDir / "osirisrex" / "kernels" / "fk" / "orx_shape_v02.tf",
+    tempDir / "osirisrex" / "kernels" / "ik" / "orx_struct_v00.ti",
+    tempDir / "osirisrex" / "kernels" / "spk" / "src_230924_230924_230930_od383a_v1.bsp",
+    tempDir / "osirisrex" / "kernels" / "spk" / "src_230924_230924_231027_edlp_v1.bsp",
+  };
+
+  compareKernelSets("osirisrex", unsupportedOrexKernels);
+
+  nlohmann::json conf = getMissionConfig("osirisrex");
+  nlohmann::json res = listMissionKernels(tempDir, conf);
+  SPDLOG_DEBUG("Kernel Results: {}", res.dump(4));
+
+  fs::path kDir = tempDir / "osirisrex" / "kernels";
+
+  // SPK
+  vector<string> kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("spk").at("reconstructed").at("kernels"));
+  vector<string> expected = {
+    kDir / "spk" / "orx_200305_200421_200410_od239_v1.bsp",
+    kDir / "spk" / "orx_230809_231001_230930_od383a_v1.bsp",
+    kDir / "spk" / "orx_210115_230917_230915_merged_v1.bsp"
+  };
+  compareKernelVector(kernelToCheck, expected);
+
+  // TAGCAMS SPK
+  kernelToCheck =  getKernelsAsVector(res.at("tagcams").at("spk").at("noquality").at("kernels"));
+  expected = { kDir / "spk" / "orx_struct_v03.bsp" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // CK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("ck").at("reconstructed").at("kernels"));
+  expected = { kDir / "ck" / "orx_sc_rel_200622_200628_v03.bc" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // FK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("fk").at("kernels"));
+  expected = { kDir / "fk" / "orx_v14.tf" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // OCAMS IK
+  kernelToCheck =  getKernelsAsVector(res.at("ocams").at("ik").at("kernels"));
+  expected = { kDir / "ik" / "orx_ocams_v07.ti" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // MAPCAM IK
+  kernelToCheck =  getKernelsAsVector(res.at("mapcam").at("ik").at("kernels"));
+  expected = { kDir / "ck" / "orx_struct_mapcam_v01.bc" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // POLYCAM IK
+  kernelToCheck =  getKernelsAsVector(res.at("polycam").at("ik").at("kernels"));
+  expected = { kDir / "ck" / "orx_struct_polycam_v01.bc" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // NAVCAM IK
+  kernelToCheck =  getKernelsAsVector(res.at("navcam").at("ik").at("kernels"));
+  expected = { kDir / "ik" / "orx_navcam_v02.ti" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // STOWCAM IK
+  kernelToCheck =  getKernelsAsVector(res.at("stowcam").at("ik").at("kernels"));
+  expected = { kDir / "ik" / "orx_stowcam_v00.ti" };
+  compareKernelVector(kernelToCheck, expected);
+
+  // SCLK
+  kernelToCheck =  getKernelsAsVector(res.at("osirisrex").at("sclk").at("kernels"));
+  expected = { 
+    kDir / "sclk" / "orx_sclkscet_00065.tsc",
+    kDir / "sclk" / "orx_sclkscet_00037.tsc"
+  };
+  compareKernelVector(kernelToCheck, expected);
+
+  // Bennu
+  nlohmann::json baseRes = listMissionKernels(tempDir / "osirisrex", getMissionConfig("base"));
+
+  kernelToCheck =  getKernelsAsVector(baseRes.at("bennu").at("tspk").at("noquality").at("kernels"));
+  expected = {
+    kDir / "tspk" / "de424.bsp",
+    kDir / "tspk" / "sb-101955-76.bsp",
+    kDir / "tspk" / "bennu_refdrmc_v1.bsp"
+  };
+  compareKernelVector(kernelToCheck, expected);
+
+  kernelToCheck =  getKernelsAsVector(baseRes.at("bennu").at("pck").at("kernels"));
+  expected = { kDir / "pck" / "bennu_v15.tpc" };
+  compareKernelVector(kernelToCheck, expected);
+}
+
 
 TEST_F(IsisDataDirectory, FunctionalTestViking1Conf) {
   compareKernelSets("viking1");
