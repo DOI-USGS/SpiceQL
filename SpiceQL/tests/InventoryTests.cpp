@@ -8,6 +8,7 @@
 #include <SpiceQL/inventory.h>
 #include <SpiceQL/inventoryimpl.h>
 #include <SpiceQL/api.h>
+#include <SpiceQL/spice_types.h>
 
 #include <algorithm>
 #include <map>
@@ -15,6 +16,7 @@
 #include <set>
 #include <SpiceQL/spiceql_logging.h>
 #include <highfive/highfive.hpp>
+#include <SpiceUsr.h>
 
 
 static std::set<std::string> kernelFilenames(const nlohmann::json &list) {
@@ -116,6 +118,47 @@ TEST_F(LroKernelSet, TestInventoryEmpty) {
   EXPECT_TRUE(kernels.empty());
 }
 
+// Contains em16_tgo_fap_000_01_20260101_20260201_v01.bsp, 
+// with reconstructed and predicted data, split at 2026-01-19.
+class TgoSplitKernelSet : public LroKernelSet {
+  protected:
+    void writeExtraKernels() override {
+      fs::path src = fs::path(_SOURCE_PREFIX) / "SpiceQL" / "tests" / "data" /
+                     "em16_tgo_fap_000_01_20260101_20260201_v01.bsp";
+      fs::create_directories(root / "spk");
+      fs::copy_file(src, root / "spk" / "em16_tgo_fap_000_01_20260101_20260201_v01.bsp",
+                    fs::copy_options::overwrite_existing);
+    }
+};
+
+TEST_F(TgoSplitKernelSet, TestInventoryReconSplit) {
+  Inventory::create_database();
+  
+  // This Kernel covers Jan 1 to Feb 1 2026, split between recon/predicted 
+  // on delivery date Jan 19, so JAN 10 is reconstructed and JAN 25 is predicted.
+  const string splitFile = "em16_tgo_fap_000_01_20260101_20260201_v01.bsp";
+  
+  Kernel lsk(lskPath);
+  double etBefore, etAfter;
+  str2et_c("2026 JAN 10 00:00:00 TDB", &etBefore);
+  str2et_c("2026 JAN 25 00:00:00 TDB", &etAfter);
+
+  nlohmann::json before = Inventory::search_for_kernelset(
+      "tgo", {"spk"}, etBefore, etBefore,
+      {"reconstructed", "predicted"}, {"reconstructed", "predicted"}, false);
+  SPDLOG_DEBUG("Before-boundary kernels: {}", before.dump());
+  ASSERT_EQ(before["spk"].size(), 1);
+  EXPECT_EQ(fs::path(before["spk"][0]).filename(), splitFile);
+  EXPECT_EQ(before["tgo_spk_quality"], "reconstructed");
+
+  nlohmann::json after = Inventory::search_for_kernelset(
+      "tgo", {"spk"}, etAfter, etAfter,
+      {"reconstructed", "predicted"}, {"reconstructed", "predicted"}, false);
+  SPDLOG_DEBUG("After-boundary kernels: {}", after.dump());
+  ASSERT_EQ(after["spk"].size(), 1);
+  EXPECT_EQ(fs::path(after["spk"][0]).filename(), splitFile);
+  EXPECT_EQ(after["tgo_spk_quality"], "predicted");
+}
 
 TEST_F(LroKernelSet, TestInventoryPortability) { 
   fs::path dbfile = Inventory::getDbFilePath();

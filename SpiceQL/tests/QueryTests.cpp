@@ -645,7 +645,7 @@ TEST_F(IsisDataDirectory, FunctionalTestListMissionKernelsTgo) {
   compareKernelVector(getKernelsAsVector(res.at("tgo").at("ck").at("reconstructed")), expected);
 
   expected = {kDir / "spk" / "em16_tgo_fap_167_01_20160314_20180203_v01.bsp"};
-  compareKernelVector(getKernelsAsVector(res.at("tgo").at("spk").at("predicted")), expected);
+  compareKernelVector(getKernelsAsVector(res.at("tgo").at("spk").at("reconsplit")), expected);
 
   expected = {kDir / "ck" / "em16_tgo_cassis_ipp_tel_20160407_20170309_s20170116_v01.bc"};
   compareKernelVector(getKernelsAsVector(res.at("cassis").at("ck").at("predicted")), expected);

@@ -35,8 +35,11 @@
         "kernels": "em16_tgo_step_[0-9]{8}.tsc"
       },
       "spk": {
-        "predicted": {
-          "kernels": "em16_tgo_f[0-9a-z]p_.*.bsp"
+        "reconsplit": {
+          "kernels": [
+            "em16_tgo_f[0-9a-z]p_.*.bsp"
+          ],
+          "margin": 86400.0
         }
       }
     },

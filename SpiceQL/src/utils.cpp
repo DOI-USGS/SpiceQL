@@ -1172,7 +1172,7 @@ namespace SpiceQL {
 
 
   string globKernelStartStopTimes(string mission) { 
-    SPDLOG_TRACE("In globTimeIntervals.");
+    SPDLOG_TRACE("In globKernelStartStopTimes.");
     Config conf;
     conf = conf[mission];
     json new_json = {};

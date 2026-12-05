@@ -208,6 +208,18 @@ namespace SpiceQL {
           }
         }
       }
+
+      // edge case for "reconsplit"; config-only bucket (not a runtime quality).
+      if (category.contains("reconsplit")) {
+        vector<vector<string>> binKernels =
+            getPathsFromRegex(root, jsonArrayToVector(category["reconsplit"].at("kernels")));
+        if (!binKernels.empty()) {
+          ret[pointer]["reconsplit"]["kernels"] = binKernels;
+          // If reconsplit kernels should be findable under "predicted":
+          // ret[pointer]["reconsplit"]["kernels"] = binKernels;
+          // and change reconsplit in FunctionalTestListMissionKernelsTgo
+        }
+      }
     }
 
     SPDLOG_DEBUG("Kernels To Search: {}", conf.dump());
