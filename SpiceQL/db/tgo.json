@@ -37,9 +37,7 @@
       "spk": {
         "reconsplit": {
           "kernels": [
-            "em16_tgo_f[0-9a-z]p_.*.bsp",
-            "em16_tgo_cog_[0-9]{3}_.*.bsp",
-            "em16_tgo_mcp_lp[co]_.*.bsp"
+            "em16_tgo_f[0-9a-z]p_.*.bsp"
           ],
           "margin": 86400.0
         }
