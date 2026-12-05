@@ -34,6 +34,9 @@ release.
 -->
 ### Unreleased
 
+### Added
+- Added support for TGO Cassis Split Kernels (Reconstructed and Predicted qualities both in one kernel). [#173](https://github.com/DOI-USGS/SpiceQL/pull/173).
+
 ### Fixed
 - `frameTrace` no longer fails on NAIF switch frames (frame class 6, e.g. `JUICE_SPACECRAFT`): a switch frame links directly to J2000, and CSPICE resolves its base frame when the rotation is computed.
 
