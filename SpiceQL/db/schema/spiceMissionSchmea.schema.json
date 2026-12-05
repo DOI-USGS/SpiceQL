@@ -4,7 +4,7 @@
     "quality_kernels": {
     "type": "object",
     "patternProperties": {
-      "^(reconstructed|noquality|deps|smithed|predicted)$": {
+      "^(reconstructed|noquality|deps|smithed|predicted|reconsplit)$": {
         "required": [
           "kernels"
         ],
