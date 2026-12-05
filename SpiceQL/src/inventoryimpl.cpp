@@ -22,6 +22,8 @@ namespace stdpmr = std::pmr;
 #include <fc/disk_btree.h>
 #include <SpiceQL/spiceql_logging.h>
 #include <queue>
+#include <regex>
+#include <cfloat>
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/archives/portable_binary.hpp>
@@ -46,6 +48,7 @@ namespace stdpmr = std::pmr;
 #include <SpiceQL/query.h>
 #include <SpiceQL/memo.h>
 #include <SpiceQL/spiceql_version.h>
+#include <SpiceQL/spice_types.h>
 
 using json = nlohmann::json;
 using namespace std; 
@@ -446,13 +449,162 @@ namespace SpiceQL {
     return kernels;
   }
 
+  // Extracts Delivery Date from TGO kernels, so where to split 
+  // reconstructed and predicted data can be identified.  Adapted from ISIS.
+  static double tgoDeliveryDate(string fileIn) {
+    checkNaifErrors();
+
+    const char * tmp = fileIn.c_str();
+    SpiceQL::load(tmp);
+
+    SpiceChar fileType[32], source[2048];
+    SpiceInt handle;
+    SpiceBoolean found;
+    kinfo_c(tmp, 32, 2048, fileType, source, &handle, &found);
+
+    string dateString = "";
+
+    if (found == SPICETRUE) {
+      // The date follows the phrase, which itself may be broken across two comment lines, so each
+      // line is tested joined to the one before it as well as on its own
+      // Acceptable formats:
+      // - Flight Dynamics team on August 19, 2016
+      // - Flight Dynamics team on 2016 Aug 19
+      // - OEM2SPK RUN DATE/TIME: 2016-08-19
+      const regex re("(?:Flight Dynamics team on\\s+|OEM2SPK RUN DATE/TIME:\\s+)"
+                    "([A-Z][a-z]+\\s+\\d{1,2},\\s*\\d{4}|"
+                    "\\d{4}\\s+[A-Z][a-z]+\\s+\\d{1,2}|"
+                    "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})",
+                    regex_constants::ECMAScript);
+
+      SpiceChar commnt[1001];
+      SpiceBoolean done(SPICEFALSE);
+      SpiceInt n;
+      string prev = "";
+
+      while (!done) {
+        dafec_c(handle, 1, sizeof(commnt), &n, commnt, &done);
+        string cmmt(commnt);
+
+        if (!dateString.compare("")) {
+          smatch match;
+          string line = prev + " " + cmmt;
+          if (regex_search(line, match, re)) {
+            dateString = match[1].str();
+          }
+        }
+        prev = cmmt;
+      }
+    }
+
+    unload_c(tmp);
+    checkNaifErrors();
+
+    if (dateString.empty()) {
+      throw runtime_error("No delivery date found in the comments of [" + fileIn 
+            + "]. Cannot split into reconstructed and predicted coverage without date.");
+    }
+
+    SpiceDouble et;
+    str2et_c(dateString.c_str(), &et);
+    checkNaifErrors();
+
+    return et;
+  }
+
+  static void appendClipped(TimeIndexedKernels *kernels_out, const string &kernel,
+                            const CoverageResult &cov, double clipStart, double clipStop) {
+
+    // Fall back to kernel start and stop times if no interval data
+    const KernelCoverage &coverage = cov.coverage;
+    bool has_coverage = cov.ok;
+    pair<double, double> sstimes;
+    if (has_coverage) {
+      sstimes = { coverage.start_time, coverage.stop_time };
+    }
+    else {
+      SPDLOG_WARN("Could not collect intervals for {}: {}", kernel, cov.error);
+      sstimes = getKernelStartStopTimes(kernel);
+    }
+    sstimes = {
+      max(sstimes.first, clipStart), 
+      min(sstimes.second, clipStop)
+    };
+
+    if (sstimes.first < sstimes.second) {
+      SPDLOG_TRACE("{} times: {}, {}", std::string(kernel), sstimes.first, sstimes.second); 
+      // use start_time as index for most kernels, then use stop time in the value for final list
+      size_t index = 0;
+      
+      index = kernels_out->file_paths.size(); 
+
+      fc::BTreePair<double, size_t> p;
+      p.first = sstimes.first; 
+      p.second = index;
+      while(kernels_out->start_times.contains(p.first)) { 
+        p.first-=0.001; 
+      } 
+      kernels_out->start_times.insert(p);
+
+      fc::BTreePair<double, size_t> p2;
+      p2.first = sstimes.second; 
+      p2.second = index; 
+
+      while(kernels_out->stop_times.contains(p2.first)) { 
+        p2.first+=0.001; 
+      }  
+      kernels_out->stop_times.insert(p2);
+
+      for (size_t i = 0; i < coverage.interval_starts.size(); i++) {
+        const double interval_start = max(coverage.interval_starts[i], clipStart);
+        const double interval_stop = min(coverage.interval_stops[i], clipStop);
+        if(interval_start < interval_stop) {
+          kernels_out->interval_starts.push_back(interval_start);
+          kernels_out->interval_stops.push_back(interval_stop);
+          kernels_out->interval_body_codes.push_back(coverage.interval_body_codes[i]);
+          kernels_out->interval_kindex.push_back(index);
+        }
+      }
+
+      // get relative path to make db portable 
+      fs::path relative_path_kernel = fs::relative(kernel, fs::absolute(getDataDirectory()));
+      SPDLOG_TRACE("Relative Kernel: {}", relative_path_kernel.generic_string()); 
+      kernels_out->file_paths.push_back(relative_path_kernel.string());
+    }
+  }
+
+  void splitTimes(string mission, string type, string splitName, double margin, TimeIndexedKernels *kernel_times1, 
+                  TimeIndexedKernels *kernel_times2, CoverageCache &coverage_cache) {
+    SPDLOG_TRACE("In splitTimes.");
+
+    vector<string> kernels = timeKernels(mission, type, splitName);
+
+    // Use threading to read all the kernels to get their coverage                      
+    vector<pair<string, string>> typed;
+    for (const string &kernel : kernels) {
+      typed.emplace_back(kernel, type);
+    }
+    readCoverage(typed, coverage_cache);
+
+    vector<CoverageResult> coverages;
+    coverages.reserve(kernels.size());
+    for (const string &kernel : kernels) {
+      coverages.push_back(convertDafCoverage(coverage_cache.at(kernel)));
+    }
+
+    for (size_t k = 0; k < kernels.size(); k++) { 
+      const double splitBoundary = tgoDeliveryDate(kernels[k]) - margin;
+      appendClipped(kernel_times1, kernels[k], coverages[k], -DBL_MAX, splitBoundary);
+      appendClipped(kernel_times2, kernels[k], coverages[k], splitBoundary, DBL_MAX);
+    }
+  }
 
   void collectStartStopTimes(string mission, string type, string quality, TimeIndexedKernels *kernel_times,
                              CoverageCache &coverage_cache) {
-    SPDLOG_TRACE("In globTimeIntervals.");
+    SPDLOG_TRACE("In collectStartStopTimes.");
     vector<string> kernels = timeKernels(mission, type, quality);
 
-    // Use threading to read all the kernels to get their coverage                          
+    // Use threading to read all the kernels to get their coverage                      
     vector<pair<string, string>> typed;
     for (const string &kernel : kernels) {
       typed.emplace_back(kernel, type);
@@ -467,7 +619,6 @@ namespace SpiceQL {
 
     for (size_t k = 0; k < kernels.size(); k++) {
       const string &kernel = kernels[k];
-      
       // Fall back to kernel start and stop times if interval data could not
       // be collected
       KernelCoverage &coverage = coverages[k].coverage;
@@ -753,6 +904,24 @@ namespace SpiceQL {
                 n_kernels_read += tkernels->file_paths.size();
                 m_timedep_kerns[map_key] = tkernels;
               }
+            }
+
+            // Check if SPK is a split kernel
+            if (kernel_obj.contains("reconsplit")) {
+
+              const double margin = kernel_obj["reconsplit"].value("margin", 0.0);
+              
+              string recon_key = mission + "/" + kernel_type + "/reconstructed";
+              string predict_key = mission + "/" + kernel_type + "/predicted";
+              if (!m_timedep_kerns.contains(recon_key)) {
+                m_timedep_kerns[recon_key]   = new TimeIndexedKernels();
+              }
+              if (!m_timedep_kerns.contains(predict_key)) {
+                m_timedep_kerns[predict_key] = new TimeIndexedKernels();
+              }
+
+              splitTimes(mission, kernel_type, "reconsplit", margin,
+                m_timedep_kerns[recon_key], m_timedep_kerns[predict_key], coverage_cache);
             }
           } 
           else { // it's a txt kernel or some other non-time dependant kernel 
