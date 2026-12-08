@@ -1,6 +1,6 @@
 {
     "osirisrex" : {
-        "deps" : ["/earth", "/bennu"],
+        "deps" : ["/bennu"],
         "ck" : {
             "reconstructed" : {
                 "kernels" : ["orx_sc_rel_[0-9]{6}_[0-9]{6}_v[0-9]{2}.bc$"]
