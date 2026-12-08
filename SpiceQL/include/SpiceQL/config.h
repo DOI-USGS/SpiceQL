@@ -180,25 +180,55 @@ namespace SpiceQL {
        * 
        * @param json json object representing a target config
        */
-      Config(nlohmann::json json, std::string pointer);
+      Config(nlohmann::json json, std::string pointer, nlohmann::json depGraph = nullptr);
+
 
       /**
-       * @brief Construct a new Config object from a json object, carrying over
-       *        the unresolved deps of the config it was taken from
+       * @brief Expands the regexes to paths of a config object
        *
-       * @param json json object representing a target config
-       * @param pointer pointer to the sub conf
-       * @param deps deps lists recorded before dependency resolution
-       */
-      Config(nlohmann::json json, std::string pointer, nlohmann::json deps);
-
-
-      /**
-       * @brief Expands the regexes to paths of a config object 
-       * 
-       * @return nlohmann::json 
+       * @return nlohmann::json
        */
       nlohmann::json evaluateConfig(std::string pointerToEval = "");
+
+
+      /**
+       * @brief Find the entry that defines a kernel type for another entry
+       *
+       * Follows the entry's deps (as recorded before they were resolved) until
+       * an entry that defines the type itself is found.
+       *
+       * @param entry top-level config entry, e.g. "ocams"
+       * @param kernelType kernel type key, e.g. "ck"
+       * @param depth current recursion depth
+       * @return std::string the defining entry, or "" if none does
+       */
+      std::string kernelProvider(const std::string &entry, const std::string &kernelType, int depth = 0) const;
+
+
+      /**
+       * @brief Find the first directory an entry's deps lead to
+       *
+       * @param dataPath the data directory
+       * @param entry top-level config entry, e.g. "ocams"
+       * @param depth current recursion depth
+       * @return std::string data directory relative root ("/osirisrex"), or ""
+       *         if no dep has a directory
+       */
+      std::string dependencyRoot(const std::string &dataPath, const std::string &entry, int depth = 0) const;
+
+
+      /**
+       * @brief Get the directories to search for an entry's kernels of a type
+       *
+       * In priority order; the first that matches any of the regexes is used.
+       *
+       * @param dataPath the data directory
+       * @param entry top-level config entry, e.g. "ocams"
+       * @param kernelType kernel type key, e.g. "ck"
+       * @return std::vector<std::string> data directory relative roots
+       *         ("/osirisrex"), "" meaning the whole data directory
+       */
+      std::vector<std::string> kernelRoots(const std::string &dataPath, const std::string &entry, const std::string &kernelType) const;
 
       //! internal json config
       nlohmann::json config;
@@ -206,12 +236,9 @@ namespace SpiceQL {
       //! pointer to the sub conf that the user is interacting with
       std::string confPointer;
 
-      //! copy of every "deps" value from the json files, at the same pointers
-      //! (e.g. {"cassis": {"deps": ["/tgo"]}}), saved before
-      //! resolveConfigDependencies erases them from config. getParentPointer
-      //! uses it so an entry without its own data directory searches its
-      //! dep's directory. Passed on to every sub Config this one creates.
-      nlohmann::json deps;
+      //! per top-level entry, its deps and the kernel types it defines itself,
+      //! recorded before resolveConfigDependencies erases the deps
+      nlohmann::json depGraph;
   };
 
 }
