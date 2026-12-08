@@ -439,6 +439,15 @@ TEST_F(IsisDataDirectory, FunctionalTestOsirisRexConf) {
     tempDir / "osirisrex" / "kernels" / "ik" / "orx_struct_v00.ti",
     tempDir / "osirisrex" / "kernels" / "spk" / "src_230924_230924_230930_od383a_v1.bsp",
     tempDir / "osirisrex" / "kernels" / "spk" / "src_230924_230924_231027_edlp_v1.bsp",
+
+    // should come from base.json bennu
+    tempDir / "osirisrex" / "kernels" / "pck" / "bennu_v10.tpc",
+    tempDir / "osirisrex" / "kernels" / "pck" / "bennu_v14.tpc",
+    tempDir / "osirisrex" / "kernels" / "pck" / "bennu_v15.tpc",
+    tempDir / "osirisrex" / "kernels" / "tspk" / "bennu_refdrmc_v1.bsp",
+    tempDir / "osirisrex" / "kernels" / "tspk" / "de421.bsp",
+    tempDir / "osirisrex" / "kernels" / "tspk" / "de424.bsp",
+    tempDir / "osirisrex" / "kernels" / "tspk" / "sb-101955-76.bsp"
   };
 
   compareKernelSets("osirisrex", unsupportedOrexKernels);
