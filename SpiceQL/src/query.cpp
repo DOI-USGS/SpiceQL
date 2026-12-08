@@ -220,7 +220,7 @@ namespace SpiceQL {
     json kernels;
 
     // the kernels group is now the conf with
-    for(auto &kernelType: {"ck", "spk", "tspk", "fk", "ik", "iak", "pck", "lsk", "sclk", "dsk"}) {
+    for(auto &kernelType: {"ck", "spk", "tspk", "fk", "ik", "iak", "pck", "lsk", "sclk"}) {
         kernels.merge_patch(globKernels(root, conf, kernelType));
     }
     return kernels;
