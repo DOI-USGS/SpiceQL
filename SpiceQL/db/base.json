@@ -412,16 +412,5 @@
       "kernels" : ["^bennu_v[0-9]{2}.tpc$"]
     },
     "deps" : ["/base"]
-  },
-  "earth": {
-    "pck" : {
-      "kernels" : ["earth_000101_180121_17103[0-9].bpc$",
-                   "earth_latest_high_prec.bpc$"
-                  ]
-    },
-    "fk" : {
-      "kernels" : ["earth_assoc_itrf[0-9]{2}.tf$"]
-    },
-    "deps" : ["/base"]
   }
 }
