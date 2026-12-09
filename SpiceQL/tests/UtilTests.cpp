@@ -318,6 +318,39 @@ TEST(UtilTests, testGetPathsFromRegexSingleRegex) {
 }
 
 
+// A kernel's position in the list is its load priority, so the order must not
+// depend on directory iteration. Matches ISIS's kerneldbgen (sorted by name),
+// where the kernel listed last wins an overlap, e.g. the newest OD solution.
+TEST(UtilTests, testGetPathsFromRegexSortedByName) {
+  fs::path temp = fs::temp_directory_path() / SpiceQL::gen_random(10);
+  fs::create_directories(temp / "sub");
+
+  // created out of order, plus a same-named file in a subdirectory
+  vector<string> names = {"orx_190201_190327_190315_od110_v1.bsp",
+                          "orx_180801_190302_181218_od077_v1.bsp",
+                          "orx_181231_190305_190215_od099_v1.bsp",
+                          "orx_181203_190302_190104_od085_v1.bsp"};
+  for (auto &name : names) {
+    fstream f((temp / name).string(), ios::out);
+  }
+  fstream((temp / "sub" / names[2]).string(), ios::out);
+
+  vector<vector<string>> res = getPathsFromRegex(temp, {"orx_.*_od[0-9]{3}_v[0-9].bsp$"});
+
+  ASSERT_EQ(res.size(), 1);
+  vector<string> expected = {
+    (temp / "orx_180801_190302_181218_od077_v1.bsp").string(),
+    (temp / "orx_181203_190302_190104_od085_v1.bsp").string(),
+    (temp / "orx_181231_190305_190215_od099_v1.bsp").string(),
+    (temp / "sub" / "orx_181231_190305_190215_od099_v1.bsp").string(),
+    (temp / "orx_190201_190327_190315_od110_v1.bsp").string()
+  };
+  EXPECT_EQ(res.at(0), expected);
+
+  fs::remove_all(temp);
+}
+
+
 TEST(UtilTests, testJson2DArrayTo2DVector) { 
   nlohmann::json arrays = R"({
       "2D Array" : [["1.bc", "2.bc", "3.bc"], ["1.bc", "2.bc"]],

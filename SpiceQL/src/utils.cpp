@@ -168,12 +168,23 @@ namespace SpiceQL {
 
       const basic_regex matcher(regex, regex_constants::optimize | regex_constants::ECMAScript);
 
+      vector<size_t> matched;
       for (size_t i = 0; i < files_to_search.size(); i++) {
         const string &name = basenames[i];
         if (name.empty() || name.front() == '.') continue;
         if (regex_search(name, matcher)) {
-          paths.push_back(files_to_search[i]);
+          matched.push_back(i);
         }
+      }
+
+      // List order is load priority so sort by file name like ISIS's
+      // kerneldbgen instead of filesystem dependent order
+      std::sort(matched.begin(), matched.end(), [&](size_t a, size_t b) {
+        if (basenames[a] != basenames[b]) return basenames[a] < basenames[b];
+        return files_to_search[a] < files_to_search[b];
+      });
+      for (size_t i : matched) {
+        paths.push_back(files_to_search[i]);
       }
 
       SPDLOG_DEBUG("found: {}", fmt::join(paths, ", "));

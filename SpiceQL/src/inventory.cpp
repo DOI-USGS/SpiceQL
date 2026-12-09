@@ -36,7 +36,7 @@ namespace SpiceQL {
 
         json search_for_kernelsets(vector<string> spiceql_names, vector<string> types, double start_time, double stop_time, 
                                    vector<string> ckQualities, vector<string> spkQualities, bool full_kernel_path, 
-                                   int limit_ck, int limit_spk, bool overwrite, bool get_intervals) { 
+                                   int limit_ck, int limit_spk, bool overwrite, bool get_intervals, string priority_pck) { 
             InventoryImpl impl;
               
             vector<Kernel::Quality> enum_ck_qualities = Kernel::translateQualities(ckQualities);
@@ -47,7 +47,7 @@ namespace SpiceQL {
                 enum_types.push_back(Kernel::translateType(e));
             } 
 
-            json kernels = impl.search_for_kernelsets(spiceql_names, enum_types, start_time, stop_time, enum_ck_qualities, enum_spk_qualities, full_kernel_path, limit_ck, limit_spk, overwrite, get_intervals);
+            json kernels = impl.search_for_kernelsets(spiceql_names, enum_types, start_time, stop_time, enum_ck_qualities, enum_spk_qualities, full_kernel_path, limit_ck, limit_spk, overwrite, get_intervals, priority_pck);
             return kernels; 
         }
 

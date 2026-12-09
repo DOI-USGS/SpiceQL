@@ -5,6 +5,8 @@
 
 #include <time.h>
 
+#include <algorithm>
+
 #include <fstream>
 #include <sstream>
 #include <SpiceQL/spiceql_logging.h>
@@ -21,8 +23,46 @@ namespace SpiceQL {
   }
 
 
+  namespace {
+    // Max depth followed through a chain of deps, matching the recursion limit
+    // in resolveConfigDependencies.
+    const int MAX_DEP_DEPTH = 10;
+
+    /**
+     * Records, for each top-level entry, its deps and the kernel types it
+     * defines itself. Must run before resolveConfigDependencies, which merges
+     * the deps into the entry and erases the "deps" key, losing which types
+     * were inherited and from where.
+     */
+    json recordDependencies(const json &config) {
+      json graph = json::object();
+      for (auto it = config.begin(); it != config.end(); ++it) {
+        if (!it.value().is_object()) continue;
+
+        json node = {{"deps", json::array()}, {"types", json::array()}};
+        for (auto t = it.value().begin(); t != it.value().end(); ++t) {
+          if (t.key() == "deps") {
+            for (auto &dep : t.value()) {
+              if (!dep.is_string()) continue;
+              string name = dep.get<string>();
+              // deps are json pointers to top-level entries ("/osirisrex")
+              if (!name.empty() && name.front() == '/') name.erase(0, 1);
+              if (!name.empty()) node["deps"].push_back(name);
+            }
+          }
+          else {
+            node["types"].push_back(t.key());
+          }
+        }
+        graph[it.key()] = node;
+      }
+      return graph;
+    }
+  }
+
+
   Config::Config() {
-    string dbPath = getConfigDirectory(); 
+    string dbPath = getConfigDirectory();
     vector<string> json_paths = glob(dbPath, ".json");
 
     for(const fs::path &p : json_paths) {
@@ -33,6 +73,7 @@ namespace SpiceQL {
         config[it.key()] = it.value();
       }
     }
+    depGraph = recordDependencies(config);
     resolveConfigDependencies(config, config);
   }
 
@@ -40,13 +81,17 @@ namespace SpiceQL {
   Config::Config(string j) {
     std::ifstream ifs(j);
     config = json::parse(ifs);
+    depGraph = recordDependencies(config);
     resolveConfigDependencies(config, config);
   }
 
-  
-  Config::Config(json j, string pointer) {
+
+  Config::Config(json j, string pointer, json graph) {
     config = j;
     confPointer = pointer;
+    // Sub-configs are built from an already resolved config, whose deps are
+    // gone, so the graph has to be handed down from the parent.
+    depGraph = graph.is_null() ? recordDependencies(config) : graph;
     resolveConfigDependencies(config, config);
   }
 
@@ -60,7 +105,7 @@ namespace SpiceQL {
     json::json_pointer pbase(confPointer);
     pointer = (pbase / p).to_string();
     
-    Config conf(config, pointer);
+    Config conf(config, pointer, depGraph);
     return conf;
   }
 
@@ -72,7 +117,77 @@ namespace SpiceQL {
       eval_json[pointer] = j;
     }
 
-    return Config(eval_json, "");
+    return Config(eval_json, "", depGraph);
+  }
+
+
+  string Config::kernelProvider(const string &entry, const string &kernelType, int depth) const {
+    if (depth > MAX_DEP_DEPTH || !depGraph.contains(entry)) {
+      return "";
+    }
+    const json &node = depGraph[entry];
+    for (auto &type : node["types"]) {
+      if (type == kernelType) {
+        return entry;
+      }
+    }
+    for (auto &dep : node["deps"]) {
+      string provider = kernelProvider(dep.get<string>(), kernelType, depth + 1);
+      if (provider != "") {
+        return provider;
+      }
+    }
+    return "";
+  }
+
+
+  string Config::dependencyRoot(const string &dataPath, const string &entry, int depth) const {
+    if (depth > MAX_DEP_DEPTH || !depGraph.contains(entry)) {
+      return "";
+    }
+    for (auto &dep : depGraph[entry]["deps"]) {
+      string name = dep.get<string>();
+      if (fs::exists(dataPath + "/" + name)) {
+        return "/" + name;
+      }
+      string root = dependencyRoot(dataPath, name, depth + 1);
+      if (root != "") {
+        return root;
+      }
+    }
+    return "";
+  }
+
+
+  vector<string> Config::kernelRoots(const string &dataPath, const string &entry, const string &kernelType) const {
+    vector<string> roots;
+    auto add = [&roots](const string &root) {
+      if (std::find(roots.begin(), roots.end(), root) == roots.end()) {
+        roots.push_back(root);
+      }
+    };
+
+    // Inherited types are searched in the provider's directory first, so generic
+    // regexes (pck[0-9]{5}.tpc) don't match other missions' copies
+    string provider = kernelProvider(entry, kernelType);
+    if (provider != "" && provider != entry && fs::exists(dataPath + "/" + provider)) {
+      add("/" + provider);
+    }
+
+    // Search own directory if exists
+    if (fs::exists(dataPath + "/" + entry)) {
+      add("/" + entry);
+      return roots;
+    }
+
+    // Try the deps' directory, then the whole data area for kernels
+    // spread across missions (e.g. moon_080317.tf)
+    string depRoot = dependencyRoot(dataPath, entry);
+    if (depRoot != "") {
+      add(depRoot);
+    }
+    add("");
+    return roots;
   }
 
   string Config::getParentPointer(string searchPointer, int pointerPosition) {
@@ -133,19 +248,37 @@ namespace SpiceQL {
     for (auto json_pointer:json_to_eval) {
       json::json_pointer full_pointer = pointer / json_pointer;
 
-      fs::path fsDataPath(dataPath);
-      json::json_pointer kernelPath(getParentPointer(full_pointer.to_string(), 1));
-      if (fs::exists(fsDataPath.string() + kernelPath.to_string())) {
-        fsDataPath += kernelPath.to_string();
-        kernelPath = json::json_pointer("/kernels");
-        string kernelType = json::json_pointer(getParentPointer(full_pointer.to_string(), 2)).back();
-        kernelPath /= kernelType;
-        if (fs::exists(fsDataPath.string() + kernelPath.to_string())) {
-          fsDataPath += kernelPath.to_string();
+      json::json_pointer entryPointer(getParentPointer(full_pointer.to_string(), 1));
+      json::json_pointer typePointer(getParentPointer(full_pointer.to_string(), 2));
+      string entry = entryPointer.empty() ? "" : entryPointer.back();
+      string kernelType = typePointer.empty() ? "" : typePointer.back();
+
+      vector<string> roots = entry == "" ? vector<string>{""} : kernelRoots(dataPath, entry, kernelType);
+      vector<string> searchPaths;
+      for (auto &root : roots) {
+        fs::path fsDataPath(dataPath);
+        if (root != "") {
+          fsDataPath += root;
+          json::json_pointer kernelPath("/kernels");
+          kernelPath /= kernelType;
+          if (fs::exists(fsDataPath.string() + kernelPath.to_string())) {
+            fsDataPath += kernelPath.to_string();
+          }
         }
+        searchPaths.push_back(fsDataPath.string());
       }
 
-      vector<vector<string>> res = getPathsFromRegex(fsDataPath.string(), jsonArrayToVector(eval_json[json_pointer]));
+      // For each regex, use the first search path that has matches
+      vector<vector<string>> res;
+      for (auto &regex : jsonArrayToVector(eval_json[json_pointer])) {
+        for (auto &searchPath : searchPaths) {
+          vector<vector<string>> found = getPathsFromRegex(searchPath, {regex});
+          if (!found.empty()) {
+            res.push_back(found.front());
+            break;
+          }
+        }
+      }
       eval_json[json_pointer] = res;
     }
     copyConfig[pointer] = eval_json;
