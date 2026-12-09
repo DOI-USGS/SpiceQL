@@ -29,21 +29,6 @@ namespace SpiceQL {
     const int MAX_DEP_DEPTH = 10;
 
     /**
-     * TEMPORARY testing toggle. SPICEQL_DEP_KERNEL_ROOTS=0 (or false/off)
-     * restores the old evaluateConfig search: a single directory per kernel
-     * list, falling back to the whole data area for entries without their own
-     * directory. Unset or anything else uses the dep aware roots. Read on every
-     * call so it can be flipped at runtime.
-     */
-    bool depKernelRootsEnabled() {
-      const char *val = getenv("SPICEQL_DEP_KERNEL_ROOTS");
-      if (!val) return true;
-      string s(val);
-      std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-      return !(s == "0" || s == "false" || s == "off");
-    }
-
-    /**
      * Records, for each top-level entry, its deps and the kernel types it
      * defines itself. Must run before resolveConfigDependencies, which merges
      * the deps into the entry and erases the "deps" key, losing which types
@@ -182,26 +167,21 @@ namespace SpiceQL {
       }
     };
 
-    // A type the entry inherited is searched where the providing entry keeps
-    // its kernels, the same place a direct query of the provider would look.
-    // Without this, an entry with no directory of its own (ocams, ctx, fc1,
-    // ...) searches the whole data area for its inherited types, so generic
-    // regexes like pck[0-9]{5}.tpc match other missions' kernels.
+    // Inherited types are searched in the provider's directory first, so generic
+    // regexes (pck[0-9]{5}.tpc) don't match other missions' copies
     string provider = kernelProvider(entry, kernelType);
     if (provider != "" && provider != entry && fs::exists(dataPath + "/" + provider)) {
       add("/" + provider);
     }
 
-    // An entry with its own directory only ever searches there.
+    // Search own directory if exists
     if (fs::exists(dataPath + "/" + entry)) {
       add("/" + entry);
       return roots;
     }
 
-    // Otherwise try the directory its deps lead to, then the whole data area.
-    // The fallback keeps entries whose kernels are spread across missions
-    // working, e.g. base.json's moon (deps /base) whose moon_080317.tf only
-    // exists under the mission directories.
+    // Try the deps' directory, then the whole data area for kernels
+    // spread across missions (e.g. moon_080317.tf)
     string depRoot = dependencyRoot(dataPath, entry);
     if (depRoot != "") {
       add(depRoot);
@@ -265,29 +245,8 @@ namespace SpiceQL {
 
     vector<json::json_pointer> json_to_eval = SpiceQL::findKeyInJson(eval_json, "kernels", true);
 
-    const bool useDepRoots = depKernelRootsEnabled();
-    SPDLOG_DEBUG("evaluateConfig using {} kernel search", useDepRoots ? "dep aware" : "legacy");
-
     for (auto json_pointer:json_to_eval) {
       json::json_pointer full_pointer = pointer / json_pointer;
-
-      // TEMPORARY: legacy search, kept verbatim for A/B testing (see
-      // depKernelRootsEnabled). Remove together with the toggle.
-      if (!useDepRoots) {
-        fs::path fsDataPath(dataPath);
-        json::json_pointer kernelPath(getParentPointer(full_pointer.to_string(), 1));
-        if (fs::exists(fsDataPath.string() + kernelPath.to_string())) {
-          fsDataPath += kernelPath.to_string();
-          kernelPath = json::json_pointer("/kernels");
-          string kernelType = json::json_pointer(getParentPointer(full_pointer.to_string(), 2)).back();
-          kernelPath /= kernelType;
-          if (fs::exists(fsDataPath.string() + kernelPath.to_string())) {
-            fsDataPath += kernelPath.to_string();
-          }
-        }
-        eval_json[json_pointer] = getPathsFromRegex(fsDataPath.string(), jsonArrayToVector(eval_json[json_pointer]));
-        continue;
-      }
 
       json::json_pointer entryPointer(getParentPointer(full_pointer.to_string(), 1));
       json::json_pointer typePointer(getParentPointer(full_pointer.to_string(), 2));
@@ -309,10 +268,7 @@ namespace SpiceQL {
         searchPaths.push_back(fsDataPath.string());
       }
 
-      // Each regex takes its matches from the first root that has any. Per
-      // regex because deps merge an entry's own regexes with inherited ones,
-      // which can live in different places: base.json's moon tspk has its own
-      // moon_pa_de421 (under the mission dirs) next to base's de*.bsp.
+      // For each regex, use the first search path that has matches
       vector<vector<string>> res;
       for (auto &regex : jsonArrayToVector(eval_json[json_pointer])) {
         for (auto &searchPath : searchPaths) {

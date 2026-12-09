@@ -162,14 +162,6 @@ namespace SpiceQL {
       basenames.push_back(fs::path(f).filename().string());
     }
 
-    // TEMPORARY testing toggle, see the sort below
-    bool sortKernels = true;
-    if (const char *val = getenv("SPICEQL_SORT_KERNELS")) {
-      string s(val);
-      std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-      sortKernels = !(s == "0" || s == "false" || s == "off");
-    }
-
     for (auto &regex : regexes) {
       paths.clear();
       SPDLOG_DEBUG("Searching for kernels matching {} in {} files", regex, files_to_search.size());
@@ -185,20 +177,12 @@ namespace SpiceQL {
         }
       }
 
-      // Directory iteration order is filesystem dependent, and the position of
-      // a kernel in this list is its load priority (later wins). Sort by file
-      // name like ISIS's kerneldbgen (QDir::Name), so when kernels overlap
-      // the one ISIS's kernel db lists last, e.g. the newest OD solution, wins
-      // here too. Ties (same file name in different subdirectories) fall back
-      // to the full path to stay deterministic.
-      // TEMPORARY testing toggle: SPICEQL_SORT_KERNELS=0 (or false/off) keeps
-      // the old directory iteration order. Remove together with the check.
-      if (sortKernels) {
-        std::sort(matched.begin(), matched.end(), [&](size_t a, size_t b) {
-          if (basenames[a] != basenames[b]) return basenames[a] < basenames[b];
-          return files_to_search[a] < files_to_search[b];
-        });
-      }
+      // List order is load priority so sort by file name like ISIS's
+      // kerneldbgen instead of filesystem dependent order
+      std::sort(matched.begin(), matched.end(), [&](size_t a, size_t b) {
+        if (basenames[a] != basenames[b]) return basenames[a] < basenames[b];
+        return files_to_search[a] < files_to_search[b];
+      });
       for (size_t i : matched) {
         paths.push_back(files_to_search[i]);
       }
