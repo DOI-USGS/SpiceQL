@@ -35,6 +35,7 @@ release.
 ### Unreleased
 
 ### Fixed
+- When `CONDA_PREFIX` is not set, as when the conda environment is not activated, SpiceQL now throws an error saying to activate the environment or set `SPICEQL_CONFIG_DIR`, instead of a filesystem error that aborted every ISIS application at startup. [#176](https://github.com/DOI-USGS/SpiceQL/pull/176)
 - `frameTrace` no longer fails on NAIF switch frames (frame class 6, e.g. `JUICE_SPACECRAFT`): a switch frame links directly to J2000, and CSPICE resolves its base frame when the rotation is computed.
 
 ## 1.9.0 - 2026-11-05
