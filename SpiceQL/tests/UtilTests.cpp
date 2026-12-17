@@ -679,6 +679,21 @@ TEST_F(ConfigDirectoryTest, ThrowsWhenNoConfigLocationResolves) {
   EXPECT_THROW(getAliasMapJsonFile(), std::runtime_error);
 }
 
+TEST_F(ConfigDirectoryTest, UnsetCondaPrefixGivesClearError) {
+  // Without CONDA_PREFIX, as when the conda env is not activated, the lookup must
+  // throw an error that says what to do, not a filesystem error on an empty path.
+  clear("CONDA_PREFIX");
+
+  try {
+    getConfigDirectory();
+    FAIL() << "Expected std::runtime_error";
+  } catch (const fs::filesystem_error& e) {
+    FAIL() << "Got a filesystem error: " << e.what();
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("SPICEQL_CONFIG_DIR"), std::string::npos);
+  }
+}
+
 TEST_F(ConfigDirectoryTest, EmptyOverrideRestoresFallback) {
   setConfigDirectory(dbDir.string());
   EXPECT_EQ(getConfigDirectory(), dbDir.string());

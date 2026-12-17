@@ -291,6 +291,9 @@ namespace SpiceQL {
    *   3. The local source path _SOURCE_PREFIX/SpiceQL/db/, if $SPICEQL_DEV_DB is set.
    *   4. The installed DB files in $CONDA_PREFIX/etc/SpiceQL/db.
    *
+   * Throws a runtime_error naming SPICEQL_CONFIG_DIR if no directory is found,
+   * including when CONDA_PREFIX is not set.
+   *
    * @return std::string directory containing db files
    **/
   std::string getConfigDirectory();

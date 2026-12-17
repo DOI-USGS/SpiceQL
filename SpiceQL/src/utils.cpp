@@ -1269,20 +1269,24 @@ namespace SpiceQL {
       char* condaPrefix = std::getenv("CONDA_PREFIX");
       SPDLOG_TRACE("CONDA_PREFIX: {}", condaPrefix ? condaPrefix : "(unset)");
 
-      fs::path installDbPath = fs::absolute(condaPrefix ? condaPrefix : "") / "etc" / "SpiceQL" / "db";
-
-      // Use installDbPath unless $SPICEQL_DEV_DB is set
+      // Use the installed db unless $SPICEQL_DEV_DB is set
       if (std::getenv("SPICEQL_DEV_DB") && toLower(string(std::getenv("SPICEQL_DEV_DB"))) == "true") {
         dbPath = debugDbPath;
+      } else if (condaPrefix == NULL || std::strlen(condaPrefix) == 0) {
+        throw runtime_error("Cannot find the SpiceQL config directory, as CONDA_PREFIX is not set. "
+                            "Activate the conda environment, or set SPICEQL_CONFIG_DIR to the "
+                            "SpiceQL db directory, usually <prefix>/etc/SpiceQL/db.");
       } else {
-        dbPath = installDbPath;
+        dbPath = fs::absolute(condaPrefix) / "etc" / "SpiceQL" / "db";
       }
 #endif
     }
-    SPDLOG_TRACE("SpiceQL DB Path: {}", dbPath.string()); 
+    SPDLOG_TRACE("SpiceQL DB Path: {}", dbPath.string());
 
     if (!fs::is_directory(dbPath)) {
-      throw runtime_error("Config Directory " + dbPath.string() + " Not Found.");
+      throw runtime_error("Config Directory " + dbPath.string() + " Not Found. "
+                          "Activate the conda environment, or set SPICEQL_CONFIG_DIR to the "
+                          "SpiceQL db directory.");
     }
 
     return dbPath.string();
